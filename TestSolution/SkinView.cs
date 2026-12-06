@@ -6,28 +6,26 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
+using WpfMinecraftSkinViewer.Rendering;
 
 namespace WpfMinecraftSkinViewer.Controls;
 
 public class SkinView : Control
 {
-    private readonly Viewport3D _viewport;
-    private readonly Model3DGroup _modelGroup;
-    private readonly QuaternionRotation3D _yRotation;
-    private readonly QuaternionRotation3D _xRotation;
-
+    private readonly Image _display;
+    private readonly ManagedSkinRenderer _renderer = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private TimeSpan _lastFrameTime;
     private TimeSpan _lastInteractionTime;
     private bool _renderingSubscribed;
+    private WriteableBitmap? _frame;
+    private byte[] _pixelBuffer = Array.Empty<byte>();
     private double _currentAngleX;
     private double _currentAngleY;
 
     private const double DefaultRotationSpeed = 25;
     private const double DefaultMaximumVerticalAngle = 70;
     private const double DefaultMouseSensitivity = 1;
-    private const double CameraNearPlaneDistance = 25;
-    private const double CameraFarPlaneDistance = 100;
 
     public static readonly DependencyProperty AutoRotateProperty = DependencyProperty.Register(
         nameof(AutoRotate), typeof(bool), typeof(SkinView),
@@ -66,26 +64,9 @@ public class SkinView : Control
 
     public SkinView()
     {
-        _viewport = new Viewport3D();
-        RenderOptions.SetBitmapScalingMode(_viewport, BitmapScalingMode.NearestNeighbor);
-
-        _modelGroup = new Model3DGroup();
-        _viewport.Camera = new PerspectiveCamera(new Point3D(0, 0, 50), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 45)
-        {
-            NearPlaneDistance = CameraNearPlaneDistance,
-            FarPlaneDistance = CameraFarPlaneDistance
-        };
-
-        var modelVisual = new ModelVisual3D { Content = _modelGroup };
-        var transformGroup = new Transform3DGroup();
-        _yRotation = new QuaternionRotation3D();
-        _xRotation = new QuaternionRotation3D();
-        transformGroup.Children.Add(new RotateTransform3D(_yRotation));
-        transformGroup.Children.Add(new RotateTransform3D(_xRotation));
-        modelVisual.Transform = transformGroup;
-
-        _viewport.Children.Add(modelVisual);
-        this.AddVisualChild(_viewport);
+        _display = new Image { Stretch = Stretch.Fill };
+        RenderOptions.SetBitmapScalingMode(_display, BitmapScalingMode.NearestNeighbor);
+        AddVisualChild(_display);
 
         Loaded += (s, e) =>
         {
@@ -112,7 +93,7 @@ public class SkinView : Control
                 _currentAngleY = NormalizeDegrees(_currentAngleY + (pos.X - lastPos.X) * MouseSensitivity);
                 _currentAngleX = Math.Clamp(_currentAngleX + (pos.Y - lastPos.Y) * MouseSensitivity, -MaximumVerticalAngle, MaximumVerticalAngle);
 
-                UpdateRotation();
+                RenderCurrentFrame();
                 lastPos = pos;
                 _lastInteractionTime = _clock.Elapsed;
             }
@@ -155,7 +136,7 @@ public class SkinView : Control
             return;
 
         _currentAngleY = NormalizeDegrees(_currentAngleY + RotationSpeed * elapsed.TotalSeconds);
-        UpdateRotation();
+        RenderCurrentFrame();
     }
 
     private static double NormalizeDegrees(double angle)
@@ -176,23 +157,14 @@ public class SkinView : Control
     private static bool IsValidMouseSensitivity(object value) =>
         value is double sensitivity && double.IsFinite(sensitivity) && sensitivity >= 0;
 
-    private void UpdateRotation()
-    {
-        _yRotation.Quaternion = new Quaternion(new Vector3D(0, 1, 0), _currentAngleY);
-        _xRotation.Quaternion = new Quaternion(new Vector3D(1, 0, 0), _currentAngleX);
-    }
-
     private void UpdateModel()
     {
-        _modelGroup.Children.Clear();
-        if (SkinSource == null) return;
-
-        _modelGroup.Children.Add(new AmbientLight(Colors.White));
-
-        var image = new Image { Source = SkinSource };
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
-        var brush = new VisualBrush(image) { ViewportUnits = BrushMappingMode.Absolute };
-        var material = new DiffuseMaterial(brush);
+        if (SkinSource == null)
+        {
+            _renderer.Clear();
+            RenderCurrentFrame();
+            return;
+        }
 
         var baseMesh = new MeshGeometry3D();
         var overlayMesh = new MeshGeometry3D();
@@ -227,8 +199,8 @@ public class SkinView : Control
             AddPart(2, -12, 0, 4, 12, 4, 4, 52, 1.08, true);
         }
 
-        _modelGroup.Children.Add(new GeometryModel3D(baseMesh, material) { BackMaterial = material });
-        _modelGroup.Children.Add(new GeometryModel3D(overlayMesh, material) { BackMaterial = material });
+        _renderer.SetScene(SkinSource, baseMesh, overlayMesh);
+        RenderCurrentFrame();
     }
 
     private static bool IsSlimSkin(BitmapSource skin)
@@ -294,7 +266,31 @@ public class SkinView : Control
         AddFace(p[2], p[7], p[6], p[3], u + w, v - d, w, d, true); // Bottom
     }
 
-    protected override Visual GetVisualChild(int index) => _viewport;
+    private void RenderCurrentFrame()
+    {
+        if (_frame == null) return;
+
+        _renderer.Render(_pixelBuffer, _frame.PixelWidth, _frame.PixelHeight, _currentAngleX, _currentAngleY);
+        _frame.WritePixels(new Int32Rect(0, 0, _frame.PixelWidth, _frame.PixelHeight), _pixelBuffer, _frame.PixelWidth * 4, 0);
+    }
+
+    protected override Visual GetVisualChild(int index) => _display;
     protected override int VisualChildrenCount => 1;
-    protected override Size ArrangeOverride(Size sz) { _viewport.Arrange(new Rect(sz)); return sz; }
+    protected override Size ArrangeOverride(Size sz)
+    {
+        _display.Arrange(new Rect(sz));
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int pixelWidth = Math.Max(1, (int)Math.Ceiling(sz.Width * dpi.DpiScaleX));
+        int pixelHeight = Math.Max(1, (int)Math.Ceiling(sz.Height * dpi.DpiScaleY));
+        if (_frame == null || _frame.PixelWidth != pixelWidth || _frame.PixelHeight != pixelHeight)
+        {
+            _frame = new WriteableBitmap(pixelWidth, pixelHeight, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Bgra32, null);
+            _pixelBuffer = new byte[checked(pixelWidth * pixelHeight * 4)];
+            _display.Source = _frame;
+        }
+
+        RenderCurrentFrame();
+        return sz;
+    }
 }

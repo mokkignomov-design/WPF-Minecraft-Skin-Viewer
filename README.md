@@ -7,17 +7,17 @@
 
 A lightweight WPF component for displaying Minecraft skins in 3D. Suitable for launchers, user profiles, and skin editors.
 
-Проект намеренно не использует Unity, HelixToolkit или другие тяжёлые зависимости: рендеринг выполняется встроенным WPF `Viewport3D`.
+Проект не использует Unity или тяжёлые 3D-библиотеки. Геометрия растеризуется собственным managed renderer на CPU в `WriteableBitmap`, а `SkinView` остаётся обычным WPF-контролом.
 
-The project intentionally avoids Unity, HelixToolkit, and other heavy dependencies: rendering uses the built-in WPF `Viewport3D`.
+The project avoids Unity and heavyweight 3D libraries. Geometry is rasterized by a custom managed CPU renderer into a `WriteableBitmap`, while the control remains a regular WPF control.
 
 ---
 
 ## ✨ Ключевые особенности / Key Features
 
-* **Нативный WPF 3D**: Контрол встроен в дерево WPF-элементов и не требует сторонних библиотек.
+* **Managed rendering**: Собственный software renderer работает без отдельного графического движка и даёт контролируемый per-pixel depth test.
 
-  **Native WPF 3D**: The control integrates with the WPF visual tree and requires no third-party libraries.
+  **Managed rendering**: A custom software renderer needs no separate graphics engine and provides a controllable per-pixel depth test.
 
 * **Слои скина**: Отрисовываются базовая модель и внешние слои — например, волосы, куртка и рукава.
 
@@ -108,13 +108,13 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Geometry**: Model parts are built manually with `MeshGeometry3D` and UV coordinates for the standard Minecraft skin layout.
 
-**Материалы**: Текстура проходит через `VisualBrush` и `Image` с `NearestNeighbor`. Оверлейная геометрия физически вынесена относительно базовой, чтобы снизить риск Z-fighting.
+**Растеризация**: `ManagedSkinRenderer` преобразует меши в экранные треугольники, семплирует BGRA-текстуру ближайшим texel-ом и ведёт depth buffer отдельно для каждого пикселя. Оверлеи получают явный приоритет и небольшой depth bias.
 
-**Materials**: The texture uses a `VisualBrush` backed by an `Image` with `NearestNeighbor` scaling. Overlay geometry is physically offset from the base to reduce Z-fighting.
+**Rasterization**: `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays receive an explicit priority and a small depth bias.
 
-**Камера**: Диапазон near/far clipping plane сужен под размеры модели, чтобы повысить точность depth buffer. Если менять габариты модели, пересмотрите константы `CameraNearPlaneDistance` и `CameraFarPlaneDistance` в начале класса.
+**Камера**: Диапазон near/far clipping plane сужен под размеры модели. При изменении габаритов модели пересмотрите `NearPlaneDistance` и `FarPlaneDistance` в `ManagedSkinRenderer`.
 
-**Camera**: The near/far clipping range is tightened to the model bounds to improve depth-buffer precision. If you change the model dimensions, review the `CameraNearPlaneDistance` and `CameraFarPlaneDistance` constants near the top of the class.
+**Camera**: The near/far clipping range is tightened to the model bounds. If you change the model dimensions, review `NearPlaneDistance` and `FarPlaneDistance` in `ManagedSkinRenderer`.
 
 ---
 
@@ -124,9 +124,9 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **UI thread**: WPF updates the 3D scene on the UI thread. Automatic rotation follows WPF rendering events and pauses while the control is unloaded; a blocked UI thread will still prevent frames from being displayed.
 
-**Z-fighting**: `Viewport3D` не предоставляет публичного polygon offset/depth bias. Геометрический вынос оверлеев и суженный диапазон камеры уменьшают артефакты; строго совпадающие поверхности и пересечения частей всё ещё могут мерцать.
+**Z-fighting**: Собственный depth buffer сравнивает глубину каждого фрагмента, а для одинаковой глубины использует явный приоритет слоя. Это устраняет зависимость от порядка отрисовки оверлея и тела; ошибки растеризации или некорректная геометрия всё ещё возможны.
 
-**Z-fighting**: `Viewport3D` exposes no public polygon offset/depth bias. Overlay geometry offsets and a tighter camera range reduce artifacts; exactly coplanar surfaces and intersecting parts may still flicker.
+**Z-fighting**: The custom depth buffer compares every fragment, with an explicit layer priority for equal depths. This removes draw-order ambiguity between overlays and the base model; rasterization errors or invalid geometry are still possible.
 
 **Slim-маркер**: Определение модели основано на прозрачности стандартного пикселя-маркера. Если этот пиксель перекрашен, Slim-скин может определиться как Classic.
 
@@ -136,9 +136,9 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Skin format**: The `64×32` format and images with other aspect ratios are not supported.
 
-**VisualBrush**: При сильном масштабировании или на отдельных графических конфигурациях WPF-кисть может давать артефакты.
+**Производительность**: Растеризация выполняется на CPU и на UI-потоке. Стоимость растёт с размером контрола; для очень больших превью или множества одновременно вращающихся моделей потребуется GPU-реализация.
 
-**VisualBrush**: WPF brush artifacts may occur at extreme scaling or on specific graphics configurations.
+**Performance**: Rasterization currently runs on the CPU and UI thread. Cost increases with control size; very large previews or many simultaneously rotating models may require a GPU implementation.
 
 ---
 
