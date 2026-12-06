@@ -114,9 +114,9 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Rasterization**: In `Managed` mode, `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays have explicit priority when depths are equal. `WpfViewport3D` renders the same geometry through WPF's standard `Viewport3D`.
 
-**Второй вариант вывода**: `Managed` — это второй, дополнительно разработанный способ отрисовки, добавленный к исходному WPF `Viewport3D`. Он даёт прямой контроль над глубиной для борьбы с Z-fighting; исходный вариант оставлен как более отзывчивая альтернатива при ручном вращении.
+**Второй вариант вывода — CPU-рендерер, реализованный в этом обновлении**: Я добавил `ManagedSkinRenderer` как альтернативу исходному WPF `Viewport3D`. Этот собственный программный рендерер выполняет растеризацию на CPU и даёт прямой контроль над глубиной для борьбы с Z-fighting; исходный WPF-вариант оставлен как более отзывчивая альтернатива при ручном вращении.
 
-**Second rendering path**: `Managed` is an additional rendering solution developed alongside the original WPF `Viewport3D`. It provides direct depth control to address Z-fighting; the original path remains available as a more responsive option for mouse dragging.
+**Second rendering path — CPU renderer implemented for this update**: I added `ManagedSkinRenderer` as an alternative to the original WPF `Viewport3D`. This custom software renderer rasterizes on the CPU and provides direct depth control to address Z-fighting; the original WPF path remains available as a more responsive option for mouse dragging.
 
 **Оптимизация CPU**: Координаты треугольников интерполируются инкрементально по строкам пикселей; задние грани полностью непрозрачных участков отбрасываются. Во время ручного вращения несколько событий мыши объединяются в один CPU-рендер на кадр. Прозрачные участки остаются двусторонними.
 
