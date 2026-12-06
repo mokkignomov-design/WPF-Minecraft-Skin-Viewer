@@ -114,9 +114,9 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Rasterization**: In `Managed` mode, `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays have explicit priority when depths are equal. `WpfViewport3D` renders the same geometry through WPF's standard `Viewport3D`.
 
-**Второй вариант вывода — CPU-рендерер, реализованный в этом обновлении**: Я добавил `ManagedSkinRenderer` как альтернативу исходному WPF `Viewport3D`. Этот собственный программный рендерер выполняет растеризацию на CPU и даёт прямой контроль над глубиной для борьбы с Z-fighting; исходный WPF-вариант оставлен как более отзывчивая альтернатива при ручном вращении.
+**Второй вариант вывода — CPU-рендерер**: `ManagedSkinRenderer` реализован GitHub Copilot в рамках этого обновления по запросу и обратной связи автора проекта. Этот программный рендерер выполняет растеризацию на CPU и даёт прямой контроль над глубиной для борьбы с Z-fighting; исходный WPF `Viewport3D` оставлен как более отзывчивая альтернатива при ручном вращении.
 
-**Second rendering path — CPU renderer implemented for this update**: I added `ManagedSkinRenderer` as an alternative to the original WPF `Viewport3D`. This custom software renderer rasterizes on the CPU and provides direct depth control to address Z-fighting; the original WPF path remains available as a more responsive option for mouse dragging.
+**Second rendering path — CPU renderer**: `ManagedSkinRenderer` was implemented by GitHub Copilot for this update in response to the project author's request and feedback. This software renderer rasterizes on the CPU and provides direct depth control to address Z-fighting; the original WPF `Viewport3D` remains available as a more responsive option for mouse dragging.
 
 **Оптимизация CPU**: Координаты треугольников интерполируются инкрементально по строкам пикселей; задние грани полностью непрозрачных участков отбрасываются. Во время ручного вращения несколько событий мыши объединяются в один CPU-рендер на кадр. Прозрачные участки остаются двусторонними.
 
