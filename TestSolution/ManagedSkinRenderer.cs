@@ -13,8 +13,7 @@ internal sealed class ManagedSkinRenderer
     private const double FieldOfViewDegrees = 45;
     private const double NearPlaneDistance = 25;
     private const double FarPlaneDistance = 100;
-    private const float OverlayDepthBias = 0.02f;
-    private const float DepthTieTolerance = 0.0001f;
+    private const float DepthTieTolerance = 0.0000001f;
 
     private readonly List<Triangle> _triangles = new();
     private byte[]? _texture;
@@ -56,7 +55,7 @@ internal sealed class ManagedSkinRenderer
         if (!HasScene || width <= 0 || height <= 0) return;
 
         EnsureBuffers(pixelCount);
-        Array.Fill(_depthBuffer, float.PositiveInfinity, 0, pixelCount);
+        Array.Fill(_depthBuffer, float.NegativeInfinity, 0, pixelCount);
         Array.Clear(_layerBuffer, 0, pixelCount);
 
         double radiansX = angleX * Math.PI / 180;
@@ -82,12 +81,33 @@ internal sealed class ManagedSkinRenderer
     {
         for (int i = 0; i < mesh.TriangleIndices.Count; i += 3)
         {
+            var a = CreateVertex(mesh, mesh.TriangleIndices[i]);
+            var b = CreateVertex(mesh, mesh.TriangleIndices[i + 1]);
+            var c = CreateVertex(mesh, mesh.TriangleIndices[i + 2]);
             _triangles.Add(new Triangle(
-                CreateVertex(mesh, mesh.TriangleIndices[i]),
-                CreateVertex(mesh, mesh.TriangleIndices[i + 1]),
-                CreateVertex(mesh, mesh.TriangleIndices[i + 2]),
-                isOverlay));
+                a,
+                b,
+                c,
+                isOverlay,
+                HasTransparentTexel(a, b, c)));
         }
+    }
+
+    private bool HasTransparentTexel(Vertex a, Vertex b, Vertex c)
+    {
+        int minX = Math.Clamp((int)Math.Floor(Math.Min(a.U, Math.Min(b.U, c.U)) * _textureWidth), 0, _textureWidth - 1);
+        int maxX = Math.Clamp((int)Math.Ceiling(Math.Max(a.U, Math.Max(b.U, c.U)) * _textureWidth) - 1, 0, _textureWidth - 1);
+        int minY = Math.Clamp((int)Math.Floor(Math.Min(a.V, Math.Min(b.V, c.V)) * _textureHeight), 0, _textureHeight - 1);
+        int maxY = Math.Clamp((int)Math.Ceiling(Math.Max(a.V, Math.Max(b.V, c.V)) * _textureHeight) - 1, 0, _textureHeight - 1);
+
+        for (int y = minY; y <= maxY; y++)
+        for (int x = minX; x <= maxX; x++)
+        {
+            if (_texture![(y * _textureWidth + x) * 4 + 3] < 255)
+                return true;
+        }
+
+        return false;
     }
 
     private static Vertex CreateVertex(MeshGeometry3D mesh, int index)
@@ -148,6 +168,7 @@ internal sealed class ManagedSkinRenderer
     {
         double area = Edge(a.X, a.Y, b.X, b.Y, c.X, c.Y);
         if (Math.Abs(area) < 1e-8) return;
+        if (!triangle.HasTransparency && area >= 0) return;
 
         int minX = Math.Max(0, (int)Math.Floor(Math.Min(a.X, Math.Min(b.X, c.X))));
         int maxX = Math.Min(width - 1, (int)Math.Ceiling(Math.Max(a.X, Math.Max(b.X, c.X))) - 1);
@@ -155,42 +176,98 @@ internal sealed class ManagedSkinRenderer
         int maxY = Math.Min(height - 1, (int)Math.Ceiling(Math.Max(a.Y, Math.Max(b.Y, c.Y))) - 1);
         if (minX > maxX || minY > maxY) return;
 
+        double inverseArea = 1 / area;
+        double weightAStepX = (b.Y - c.Y) * inverseArea;
+        double weightAStepY = (c.X - b.X) * inverseArea;
+        double weightBStepX = (c.Y - a.Y) * inverseArea;
+        double weightBStepY = (a.X - c.X) * inverseArea;
+        double weightCStepX = (a.Y - b.Y) * inverseArea;
+        double weightCStepY = (b.X - a.X) * inverseArea;
+
+        double startX = minX + 0.5;
+        double startY = minY + 0.5;
+        double weightAStart = Edge(b.X, b.Y, c.X, c.Y, startX, startY) * inverseArea;
+        double weightBStart = Edge(c.X, c.Y, a.X, a.Y, startX, startY) * inverseArea;
+        double weightCStart = 1 - weightAStart - weightBStart;
+
+        double inverseDepthA = a.InverseDepth;
+        double inverseDepthB = b.InverseDepth;
+        double inverseDepthC = c.InverseDepth;
+        double uOverDepthA = a.UOverDepth;
+        double uOverDepthB = b.UOverDepth;
+        double uOverDepthC = c.UOverDepth;
+        double vOverDepthA = a.VOverDepth;
+        double vOverDepthB = b.VOverDepth;
+        double vOverDepthC = c.VOverDepth;
+
+        double inverseDepthStepX = weightAStepX * inverseDepthA + weightBStepX * inverseDepthB + weightCStepX * inverseDepthC;
+        double inverseDepthStepY = weightAStepY * inverseDepthA + weightBStepY * inverseDepthB + weightCStepY * inverseDepthC;
+        double uOverDepthStepX = weightAStepX * uOverDepthA + weightBStepX * uOverDepthB + weightCStepX * uOverDepthC;
+        double uOverDepthStepY = weightAStepY * uOverDepthA + weightBStepY * uOverDepthB + weightCStepY * uOverDepthC;
+        double vOverDepthStepX = weightAStepX * vOverDepthA + weightBStepX * vOverDepthB + weightCStepX * vOverDepthC;
+        double vOverDepthStepY = weightAStepY * vOverDepthA + weightBStepY * vOverDepthB + weightCStepY * vOverDepthC;
+
+        double inverseDepthRow = weightAStart * inverseDepthA + weightBStart * inverseDepthB + weightCStart * inverseDepthC;
+        double uOverDepthRow = weightAStart * uOverDepthA + weightBStart * uOverDepthB + weightCStart * uOverDepthC;
+        double vOverDepthRow = weightAStart * vOverDepthA + weightBStart * vOverDepthB + weightCStart * vOverDepthC;
+        double edgeAStepX = b.Y - c.Y;
+        double edgeBStepX = c.Y - a.Y;
+        double edgeCStepX = a.Y - b.Y;
+        double edgeAStepY = c.X - b.X;
+        double edgeBStepY = a.X - c.X;
+        double edgeCStepY = b.X - a.X;
+        double edgeARow = Edge(b.X, b.Y, c.X, c.Y, startX, startY);
+        double edgeBRow = Edge(c.X, c.Y, a.X, a.Y, startX, startY);
+        double edgeCRow = Edge(a.X, a.Y, b.X, b.Y, startX, startY);
+        double edgeSign = area > 0 ? 1 : -1;
+
         for (int y = minY; y <= maxY; y++)
         {
-            double sampleY = y + 0.5;
+            double edgeA = edgeARow;
+            double edgeB = edgeBRow;
+            double edgeC = edgeCRow;
+            double inverseDepth = inverseDepthRow;
+            double uOverDepth = uOverDepthRow;
+            double vOverDepth = vOverDepthRow;
             for (int x = minX; x <= maxX; x++)
             {
-                double sampleX = x + 0.5;
-                double weightA = Edge(b.X, b.Y, c.X, c.Y, sampleX, sampleY) / area;
-                double weightB = Edge(c.X, c.Y, a.X, a.Y, sampleX, sampleY) / area;
-                double weightC = 1 - weightA - weightB;
-                if (weightA < -1e-9 || weightB < -1e-9 || weightC < -1e-9) continue;
+                if (edgeA * edgeSign >= -1e-9 && edgeB * edgeSign >= -1e-9 && edgeC * edgeSign >= -1e-9 && inverseDepth > 0)
+                {
+                    float testDepth = (float)inverseDepth;
+                    int index = y * width + x;
+                    float storedDepth = _depthBuffer[index];
+                    byte layer = triangle.IsOverlay ? (byte)1 : (byte)0;
+                    if (testDepth > storedDepth + DepthTieTolerance ||
+                        (Math.Abs(testDepth - storedDepth) <= DepthTieTolerance && layer >= _layerBuffer[index]))
+                    {
+                        double reciprocalDepth = 1 / inverseDepth;
+                        int textureX = Math.Clamp((int)(uOverDepth * reciprocalDepth * _textureWidth), 0, _textureWidth - 1);
+                        int textureY = Math.Clamp((int)(vOverDepth * reciprocalDepth * _textureHeight), 0, _textureHeight - 1);
+                        int textureIndex = (textureY * _textureWidth + textureX) * 4;
+                        byte alpha = _texture![textureIndex + 3];
+                        if (alpha != 0)
+                        {
+                            BlendPixel(pixels, index * 4, _texture, textureIndex, alpha);
+                            _depthBuffer[index] = testDepth;
+                            _layerBuffer[index] = layer;
+                        }
+                    }
+                }
 
-                double inverseDepth = weightA * a.InverseDepth + weightB * b.InverseDepth + weightC * c.InverseDepth;
-                if (inverseDepth <= 0) continue;
-
-                float depth = (float)(1 / inverseDepth);
-                float testDepth = triangle.IsOverlay ? depth - OverlayDepthBias : depth;
-                int index = y * width + x;
-                float storedDepth = _depthBuffer[index];
-                byte layer = triangle.IsOverlay ? (byte)1 : (byte)0;
-                if (testDepth > storedDepth + DepthTieTolerance ||
-                    (Math.Abs(testDepth - storedDepth) <= DepthTieTolerance && layer < _layerBuffer[index]))
-                    continue;
-
-                double u = (weightA * a.UOverDepth + weightB * b.UOverDepth + weightC * c.UOverDepth) / inverseDepth;
-                double v = (weightA * a.VOverDepth + weightB * b.VOverDepth + weightC * c.VOverDepth) / inverseDepth;
-                int textureX = Math.Clamp((int)(u * _textureWidth), 0, _textureWidth - 1);
-                int textureY = Math.Clamp((int)(v * _textureHeight), 0, _textureHeight - 1);
-                int textureIndex = (textureY * _textureWidth + textureX) * 4;
-                byte alpha = _texture![textureIndex + 3];
-                if (alpha == 0) continue;
-
-                int pixelIndex = index * 4;
-                BlendPixel(pixels, pixelIndex, _texture, textureIndex, alpha);
-                _depthBuffer[index] = testDepth;
-                _layerBuffer[index] = layer;
+                edgeA += edgeAStepX;
+                edgeB += edgeBStepX;
+                edgeC += edgeCStepX;
+                inverseDepth += inverseDepthStepX;
+                uOverDepth += uOverDepthStepX;
+                vOverDepth += vOverDepthStepX;
             }
+
+            edgeARow += edgeAStepY;
+            edgeBRow += edgeBStepY;
+            edgeCRow += edgeCStepY;
+            inverseDepthRow += inverseDepthStepY;
+            uOverDepthRow += uOverDepthStepY;
+            vOverDepthRow += vOverDepthStepY;
         }
     }
 
@@ -224,5 +301,5 @@ internal sealed class ManagedSkinRenderer
 
     private readonly record struct Vertex(double X, double Y, double Z, double U, double V);
     private readonly record struct ScreenVertex(double X, double Y, double InverseDepth, double UOverDepth, double VOverDepth);
-    private readonly record struct Triangle(Vertex A, Vertex B, Vertex C, bool IsOverlay);
+    private readonly record struct Triangle(Vertex A, Vertex B, Vertex C, bool IsOverlay, bool HasTransparency);
 }

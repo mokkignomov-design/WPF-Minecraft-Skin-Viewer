@@ -108,9 +108,13 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Geometry**: Model parts are built manually with `MeshGeometry3D` and UV coordinates for the standard Minecraft skin layout.
 
-**Растеризация**: `ManagedSkinRenderer` преобразует меши в экранные треугольники, семплирует BGRA-текстуру ближайшим texel-ом и ведёт depth buffer отдельно для каждого пикселя. Оверлеи получают явный приоритет и небольшой depth bias.
+**Растеризация**: `ManagedSkinRenderer` преобразует меши в экранные треугольники, семплирует BGRA-текстуру ближайшим texel-ом и ведёт depth buffer отдельно для каждого пикселя. При равной глубине оверлеи имеют явный приоритет.
 
-**Rasterization**: `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays receive an explicit priority and a small depth bias.
+**Rasterization**: `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays have explicit priority when depths are equal.
+
+**Оптимизация CPU**: Координаты треугольников интерполируются инкрементально по строкам пикселей; задние грани полностью непрозрачных участков отбрасываются. Прозрачные участки остаются двусторонними.
+
+**CPU optimization**: Triangle attributes are interpolated incrementally across pixel rows, and backfaces of fully opaque regions are culled. Transparent regions remain two-sided.
 
 **Камера**: Диапазон near/far clipping plane сужен под размеры модели. При изменении габаритов модели пересмотрите `NearPlaneDistance` и `FarPlaneDistance` в `ManagedSkinRenderer`.
 
