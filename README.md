@@ -114,6 +114,10 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Rasterization**: In `Managed` mode, `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays have explicit priority when depths are equal. `WpfViewport3D` renders the same geometry through WPF's standard `Viewport3D`.
 
+**Второй вариант вывода**: `Managed` — это второй, дополнительно разработанный способ отрисовки, добавленный к исходному WPF `Viewport3D`. Он даёт прямой контроль над глубиной для борьбы с Z-fighting; исходный вариант оставлен как более отзывчивая альтернатива при ручном вращении.
+
+**Second rendering path**: `Managed` is an additional rendering solution developed alongside the original WPF `Viewport3D`. It provides direct depth control to address Z-fighting; the original path remains available as a more responsive option for mouse dragging.
+
 **Оптимизация CPU**: Координаты треугольников интерполируются инкрементально по строкам пикселей; задние грани полностью непрозрачных участков отбрасываются. Во время ручного вращения несколько событий мыши объединяются в один CPU-рендер на кадр. Прозрачные участки остаются двусторонними.
 
 **CPU optimization**: Triangle attributes are interpolated incrementally across pixel rows, and backfaces of fully opaque regions are culled. Multiple mouse-move events are coalesced into at most one CPU render per frame while dragging. Transparent regions remain two-sided.
@@ -166,6 +170,6 @@ If you find a bug or have an improvement to suggest, please open an issue or pul
 
 Developed as part of the Runia project.
 
-Отдельная благодарность разработчику OML Launcher за использование этого решения.
+Отдельная благодарность разработчику OML Launcher за использование этого решения. Буду рад обратной связи: если есть предложения или вы нашли ошибку/баг, пожалуйста, сообщите об этом через Issue или Pull Request.
 
-Special thanks to the developer of OML Launcher for using this solution.
+Special thanks to the developer of OML Launcher for using this solution. Feedback is very welcome—if you have suggestions or find an error/bug, please report it through an Issue or Pull Request.
