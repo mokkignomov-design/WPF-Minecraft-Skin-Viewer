@@ -114,7 +114,7 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Rasterization**: In `Managed` mode, `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays have explicit priority when depths are equal. `WpfViewport3D` renders the same geometry through WPF's standard `Viewport3D`.
 
-**Второй вариант вывода — CPU-рендерер**: `ManagedSkinRenderer` реализован GitHub Copilot в рамках этого обновления по запросу и обратной связи автора проекта. Этот программный рендерер выполняет растеризацию на CPU и даёт прямой контроль над глубиной для борьбы с Z-fighting; исходный WPF `Viewport3D` оставлен как более отзывчивая альтернатива при ручном вращении.
+**Второй вариант вывода — CPU-рендерер**: `ManagedSkinRenderer` реализован GitHub Copilot в рамках этого обновления. Этот программный рендерер выполняет растеризацию на CPU и даёт прямой контроль над глубиной для борьбы с Z-fighting; исходный WPF `Viewport3D` оставлен как более отзывчивая альтернатива при ручном вращении.
 
 **Second rendering path — CPU renderer**: `ManagedSkinRenderer` was implemented by GitHub Copilot for this update in response to the project author's request and feedback. This software renderer rasterizes on the CPU and provides direct depth control to address Z-fighting; the original WPF `Viewport3D` remains available as a more responsive option for mouse dragging.
 
@@ -156,7 +156,7 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 Если вы нашли ошибку или хотите предложить улучшение — откройте Issue или Pull Request.
 
-If you find a bug or have an improvement to suggest, please open an issue or pull request.
+If you find a bug or have an improvement to  suggest, please open an issue or pull request.
 
 ## 📸 Примеры / Screenshots
 
