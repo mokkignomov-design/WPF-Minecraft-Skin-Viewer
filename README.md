@@ -7,17 +7,17 @@
 
 A lightweight WPF component for displaying Minecraft skins in 3D. Suitable for launchers, user profiles, and skin editors.
 
-Проект не использует Unity или тяжёлые 3D-библиотеки. Геометрия растеризуется собственным managed renderer на CPU в `WriteableBitmap`, а `SkinView` остаётся обычным WPF-контролом.
+Проект не использует Unity или тяжёлые 3D-библиотеки. В `SkinView` можно выбрать управляемый CPU-растеризатор с per-pixel depth buffer или стандартный WPF `Viewport3D` для более отзывчивого взаимодействия.
 
-The project avoids Unity and heavyweight 3D libraries. Geometry is rasterized by a custom managed CPU renderer into a `WriteableBitmap`, while the control remains a regular WPF control.
+The project avoids Unity and heavyweight 3D libraries. `SkinView` can use either a managed CPU rasterizer with a per-pixel depth buffer or the standard WPF `Viewport3D` for more responsive interaction.
 
 ---
 
 ## ✨ Ключевые особенности / Key Features
 
-* **Managed rendering**: Собственный software renderer работает без отдельного графического движка и даёт контролируемый per-pixel depth test.
+* **Два режима рендеринга**: `Managed` даёт точный per-pixel depth test, а `WpfViewport3D` использует стандартный WPF 3D pipeline и обычно лучше подходит для интенсивного ручного вращения.
 
-  **Managed rendering**: A custom software renderer needs no separate graphics engine and provides a controllable per-pixel depth test.
+  **Two rendering modes**: `Managed` provides an exact per-pixel depth test, while `WpfViewport3D` uses the standard WPF 3D pipeline and is generally better for intensive mouse dragging.
 
 * **Слои скина**: Отрисовываются базовая модель и внешние слои — например, волосы, куртка и рукава.
 
@@ -61,6 +61,7 @@ Declare the namespace and add `SkinView` to your XAML. Automatic rotation is exp
                    Width="300"
                    Height="400"
                    SkinSource="{Binding MyBitmapImage}"
+                   RendererMode="Managed"
                    AutoRotate="True"
                    RotationSpeed="25"
                    AutoRotateDelay="0:0:4"
@@ -95,6 +96,7 @@ All properties listed below are public WPF Dependency Properties. Set them in XA
 | `AutoRotateDelay` | `TimeSpan` | `00:00:04` | RU: Пауза после последнего взаимодействия мышью перед возобновлением автовращения. Допустимо `>= 0`. <br> EN: Delay after the last mouse interaction before automatic rotation resumes. Must be `>= 0`. |
 | `MaximumVerticalAngle` | `double` | `70` | RU: Максимальный наклон модели вверх/вниз в градусах. Допустимый диапазон: `0–90`. <br> EN: Maximum upward/downward model tilt in degrees. Valid range: `0–90`. |
 | `MouseSensitivity` | `double` | `1` | RU: Чувствительность ручного вращения в градусах на DIP перемещения мыши. Допустимо конечное значение `>= 0`; `0` отключает вращение мышью. <br> EN: Mouse-drag rotation sensitivity in degrees per DIP moved. Must be a finite value `>= 0`; `0` disables mouse rotation. |
+| `RendererMode` | `SkinRendererMode` | `Managed` | RU: `Managed` использует собственный CPU-растеризатор с управляемой глубиной и более чётким устранением Z-fighting. `WpfViewport3D` использует стандартный рендерер WPF для более отзывчивого вращения, но мерцание Z-fighting может вернуться. <br> EN: `Managed` uses the custom CPU rasterizer with controlled depth and more reliable Z-fighting elimination. `WpfViewport3D` uses the standard WPF renderer for more responsive rotation, but Z-fighting may return. |
 
 Пример биндинга переключателя автовращения: `AutoRotate="{Binding IsAutoRotateEnabled}"`. Для тестового окна автовращение явно включено.
 
@@ -108,13 +110,13 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Geometry**: Model parts are built manually with `MeshGeometry3D` and UV coordinates for the standard Minecraft skin layout.
 
-**Растеризация**: `ManagedSkinRenderer` преобразует меши в экранные треугольники, семплирует BGRA-текстуру ближайшим texel-ом и ведёт depth buffer отдельно для каждого пикселя. При равной глубине оверлеи имеют явный приоритет.
+**Растеризация**: В режиме `Managed` `ManagedSkinRenderer` преобразует меши в экранные треугольники, семплирует BGRA-текстуру ближайшим texel-ом и ведёт depth buffer отдельно для каждого пикселя. При равной глубине оверлеи имеют явный приоритет. В режиме `WpfViewport3D` та же геометрия выводится стандартным `Viewport3D` WPF.
 
-**Rasterization**: `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays have explicit priority when depths are equal.
+**Rasterization**: In `Managed` mode, `ManagedSkinRenderer` transforms meshes into screen-space triangles, samples the BGRA texture with nearest-texel filtering, and keeps a per-pixel depth buffer. Overlays have explicit priority when depths are equal. `WpfViewport3D` renders the same geometry through WPF's standard `Viewport3D`.
 
-**Оптимизация CPU**: Координаты треугольников интерполируются инкрементально по строкам пикселей; задние грани полностью непрозрачных участков отбрасываются. Прозрачные участки остаются двусторонними.
+**Оптимизация CPU**: Координаты треугольников интерполируются инкрементально по строкам пикселей; задние грани полностью непрозрачных участков отбрасываются. Во время ручного вращения несколько событий мыши объединяются в один CPU-рендер на кадр. Прозрачные участки остаются двусторонними.
 
-**CPU optimization**: Triangle attributes are interpolated incrementally across pixel rows, and backfaces of fully opaque regions are culled. Transparent regions remain two-sided.
+**CPU optimization**: Triangle attributes are interpolated incrementally across pixel rows, and backfaces of fully opaque regions are culled. Multiple mouse-move events are coalesced into at most one CPU render per frame while dragging. Transparent regions remain two-sided.
 
 **Камера**: Диапазон near/far clipping plane сужен под размеры модели. При изменении габаритов модели пересмотрите `NearPlaneDistance` и `FarPlaneDistance` в `ManagedSkinRenderer`.
 
@@ -128,9 +130,9 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **UI thread**: WPF updates the 3D scene on the UI thread. Automatic rotation follows WPF rendering events and pauses while the control is unloaded; a blocked UI thread will still prevent frames from being displayed.
 
-**Z-fighting**: Собственный depth buffer сравнивает глубину каждого фрагмента, а для одинаковой глубины использует явный приоритет слоя. Это устраняет зависимость от порядка отрисовки оверлея и тела; ошибки растеризации или некорректная геометрия всё ещё возможны.
+**Z-fighting**: В режиме `Managed` собственный depth buffer сравнивает глубину каждого фрагмента, а для одинаковой глубины использует явный приоритет слоя. Это устраняет зависимость от порядка отрисовки оверлея и тела. В `WpfViewport3D` используются стандартные правила глубины WPF, поэтому Z-fighting может быть заметен.
 
-**Z-fighting**: The custom depth buffer compares every fragment, with an explicit layer priority for equal depths. This removes draw-order ambiguity between overlays and the base model; rasterization errors or invalid geometry are still possible.
+**Z-fighting**: In `Managed` mode the custom depth buffer compares every fragment, with an explicit layer priority for equal depths. This removes draw-order ambiguity between overlays and the base model. `WpfViewport3D` uses WPF's standard depth handling, so Z-fighting may be visible.
 
 **Slim-маркер**: Определение модели основано на прозрачности стандартного пикселя-маркера. Если этот пиксель перекрашен, Slim-скин может определиться как Classic.
 
@@ -140,9 +142,9 @@ To bind the automatic-rotation toggle, use `AutoRotate="{Binding IsAutoRotateEna
 
 **Skin format**: The `64×32` format and images with other aspect ratios are not supported.
 
-**Производительность**: Растеризация выполняется на CPU и на UI-потоке. Стоимость растёт с размером контрола; для очень больших превью или множества одновременно вращающихся моделей потребуется GPU-реализация.
+**Производительность**: `Managed` растеризует на CPU и на UI-потоке; ручные события мыши ограничены частотой кадров, но большие области всё ещё увеличивают стоимость. Для более быстрого интерактивного вращения выберите `RendererMode="WpfViewport3D"`.
 
-**Performance**: Rasterization currently runs on the CPU and UI thread. Cost increases with control size; very large previews or many simultaneously rotating models may require a GPU implementation.
+**Performance**: `Managed` rasterizes on the CPU and UI thread; mouse updates are coalesced to the frame rate, but larger controls still cost more. Choose `RendererMode="WpfViewport3D"` for more responsive interactive rotation.
 
 ---
 
@@ -163,3 +165,7 @@ If you find a bug or have an improvement to suggest, please open an issue or pul
 Разработано в рамках проекта Runia.
 
 Developed as part of the Runia project.
+
+Отдельная благодарность разработчику OML Launcher за использование этого решения.
+
+Special thanks to the developer of OML Launcher for using this solution.
